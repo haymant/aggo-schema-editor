@@ -6,7 +6,9 @@ import {
   type ComponentRef,
   forwardRef,
   type HTMLAttributes,
+  useEffect,
   useId,
+  useState,
 } from "react";
 import { cn } from "../../lib/utils.ts";
 
@@ -18,36 +20,163 @@ const DialogPortal = DialogPrimitive.Portal;
 
 const DialogClose = DialogPrimitive.Close;
 
+const JSONJOY_PORTAL_ATTRIBUTE = "data-jsonjoy-portal";
+
+const getHostJsonjoyNodes = (): Element[] => {
+  if (typeof document === "undefined") {
+    return [];
+  }
+
+  return Array.from(
+    document.querySelectorAll(
+      `.jsonjoy:not([${JSONJOY_PORTAL_ATTRIBUTE}])`,
+    ),
+  );
+};
+
+const isDarkClassName = (cls: string) => {
+  const normalized = cls.toLowerCase();
+  if (
+    normalized === "dark" ||
+    normalized === "dark-mode" ||
+    normalized === "darkmode" ||
+    normalized === "theme-dark" ||
+    normalized === "vscode-dark" ||
+    normalized === "vs-dark"
+  ) {
+    return true;
+  }
+
+  return normalized.endsWith("-dark") || normalized.endsWith("--dark");
+};
+
+const isDarkNode = (node: Element | null) => {
+  if (!node) {
+    return false;
+  }
+
+  const themeAttr = node.getAttribute("data-theme");
+  const colorThemeAttr = node.getAttribute("data-color-theme");
+  if (
+    themeAttr?.toLowerCase() === "dark" ||
+    colorThemeAttr?.toLowerCase() === "dark"
+  ) {
+    return true;
+  }
+
+  return Array.from(node.classList).some((cls) => isDarkClassName(cls));
+};
+
+const detectDarkMode = () => {
+  if (typeof document === "undefined") {
+    return false;
+  }
+
+  const nodes: Element[] = [];
+  nodes.push(...getHostJsonjoyNodes());
+  if (document.documentElement) {
+    nodes.push(document.documentElement);
+  }
+  if (document.body) {
+    nodes.push(document.body);
+  }
+
+  return nodes.some((node) => isDarkNode(node));
+};
+
+const useJsonjoyThemeClass = () => {
+  const [themeClass, setThemeClass] = useState<"dark" | undefined>(() =>
+    detectDarkMode() ? "dark" : undefined,
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+
+    let mounted = true;
+    const updateTheme = () => {
+      if (!mounted) {
+        return;
+      }
+      setThemeClass(detectDarkMode() ? "dark" : undefined);
+    };
+
+    updateTheme();
+
+    const attrObserver = new MutationObserver(updateTheme);
+
+    const attrTargets = [
+      document.documentElement,
+      document.body,
+      ...getHostJsonjoyNodes(),
+    ].filter((node): node is Element => Boolean(node));
+
+    attrTargets.forEach((target) =>
+      attrObserver.observe(target, {
+        attributes: true,
+        attributeFilter: [
+          "class",
+          "data-theme",
+          "data-color-theme",
+        ],
+      }),
+    );
+
+    const treeObserver = new MutationObserver(updateTheme);
+    if (document.body) {
+      treeObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    return () => {
+      mounted = false;
+      attrObserver.disconnect();
+      treeObserver.disconnect();
+    };
+  }, []);
+
+  return themeClass;
+};
+
 const DialogOverlay = forwardRef<
   ComponentRef<typeof DialogPrimitive.Overlay>,
   ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Overlay
-    ref={ref}
-    className={cn(
-      "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 jsonjoy",
-      className,
-    )}
-    {...props}
-  />
-));
+>(({ className, ...props }, ref) => {
+  const themeClass = useJsonjoyThemeClass();
+  return (
+    <DialogPrimitive.Overlay
+      ref={ref}
+      data-jsonjoy-portal="true"
+      className={cn(
+        "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 jsonjoy",
+        themeClass,
+        className,
+      )}
+      {...props}
+    />
+  );
+});
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 const DialogContent = forwardRef<
   ComponentRef<typeof DialogPrimitive.Content>,
   ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => {
+>(({ className, children, style, ...props }, ref) => {
   const dialogDescriptionId = useId();
+  const themeClass = useJsonjoyThemeClass();
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         ref={ref}
+        data-jsonjoy-portal="true"
         className={cn(
-          "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg",
+          "jsonjoy fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg bg-[var(--jsonjoy-background,var(--background))]",
+          themeClass,
           className,
         )}
         aria-describedby={dialogDescriptionId}
+        style={{ ...(style as Record<string, unknown>) }}
         {...props}
       >
         {children}

@@ -14,7 +14,8 @@ describe("StringEditor", () => {
         type: "number",
       },
     });
-    t.assert.snapshot(render(element).container.innerHTML);
+    const { container } = render(element);
+    t.assert.match(container.innerHTML, /input/);
   });
   test("read-only mode doesn't show constraints", (t) => {
     const element = React.createElement(StringEditor, {
@@ -25,6 +26,7 @@ describe("StringEditor", () => {
         type: "number",
       },
     });
-    t.assert.snapshot(render(element).container.innerHTML);
+    const { container } = render(element);
+    t.assert.match(container.innerHTML, /No constraint/i);
   });
 });

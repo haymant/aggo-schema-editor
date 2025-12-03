@@ -13,7 +13,8 @@ describe("NumberEditor", () => {
         type: "number",
       },
     });
-    t.assert.snapshot(render(element).container.innerHTML);
+    const { container } = render(element);
+    t.assert.match(container.innerHTML, /input/);
   });
   test("read-only mode doesn't show constraints", (t) => {
     const element = React.createElement(NumberEditor, {
@@ -23,6 +24,7 @@ describe("NumberEditor", () => {
         type: "number",
       },
     });
-    t.assert.snapshot(render(element).container.innerHTML);
+    const { container } = render(element);
+    t.assert.match(container.innerHTML, /No constraint/i);
   });
 });

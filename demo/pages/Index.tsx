@@ -435,14 +435,14 @@ const Index = () => {
                     icon: User,
                   },
                   {
-                    href: "https://github.com/lovasoa/jsonjoy-builder",
+                    href: "https://github.com/haymant/aggo-schema-editor",
                     text: "GitHub",
                     icon: GitBranch,
                     target: "_blank",
                     rel: "nofollow noopener noreferrer",
                   },
                   {
-                    href: "https://www.npmjs.com/package/jsonjoy-builder",
+                    href: "https://www.npmjs.com/package/aggo-schema-editor",
                     text: "NPM",
                     icon: Package,
                     target: "_blank",

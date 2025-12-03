@@ -1,67 +1,100 @@
 import type { JSONSchema } from "../../src/types/jsonSchema.ts";
 
 export const exampleSchema: JSONSchema = {
-  $schema: "https://json-schema.org/draft-07/schema",
-  type: "object",
-  properties: {
-    person: {
-      type: "object",
-      description: "Personal information",
-      properties: {
-        firstName: {
-          type: "string",
-          description: "First name of the person",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://json-schema.org/draft/2020-12/output/schema",
+  "description": "A schema that validates the minimum requirements for validation output",
+
+  "anyOf": [
+    { "$ref": "https://raw.githubusercontent.com/tracodict/jschema/refs/heads/main/ep299/A/AcctSumRpt.schema.json" },
+    { "$ref": "#/$defs/basic" },
+    { "$ref": "#/$defs/detailed" },
+    { "$ref": "#/$defs/verbose" }
+  ],
+  "$defs": {
+    "outputUnit":{
+      "properties": {
+        "valid": { "type": "boolean" },
+        "keywordLocation": {
+          "type": "string",
+          "format": "json-pointer"
         },
-        lastName: {
-          type: "string",
-          description: "Last name of the person",
+        "absoluteKeywordLocation": {
+          "type": "string",
+          "format": "uri"
         },
-        age: {
-          type: "number",
-          description: "Age in years",
+        "instanceLocation": {
+          "type": "string",
+          "format": "json-pointer"
         },
-        isEmployed: {
-          type: "boolean",
-          description: "Whether the person is currently employed",
+        "error": {
+          "type": "string"
         },
+        "errors": {
+          "$ref": "#/$defs/outputUnitArray"
+        },
+        "annotations": {
+          "$ref": "#/$defs/outputUnitArray"
+        }
       },
-      required: ["firstName", "lastName"],
-    },
-    address: {
-      type: "object",
-      description: "Address information",
-      properties: {
-        street: {
-          type: "string",
-          description: "Street address",
-        },
-        city: {
-          type: "string",
-          description: "City name",
-        },
-        zipCode: {
-          type: "string",
-          description: "Postal/ZIP code",
-        },
-      },
-    },
-    hobbies: {
-      type: "array",
-      description: "List of hobbies",
-      items: {
-        type: "object",
-        properties: {
-          name: {
-            type: "string",
-            description: "Name of the hobby",
+      "required": [ "valid", "keywordLocation", "instanceLocation" ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "valid": { "const": false }
+            }
           },
-          yearsExperience: {
-            type: "number",
-            description: "Years of experience",
-          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [ "error" ]
+              },
+              {
+                "required": [ "errors" ]
+              }
+            ]
+          }
         },
-      },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "keywordLocation": {
+                    "pattern": "/\\$ref/"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "keywordLocation": {
+                    "pattern": "/\\$dynamicRef/"
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "required": [ "absoluteKeywordLocation" ]
+          }
+        }
+      ]
     },
-  },
-  required: ["person"],
-};
+    "outputUnitArray": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/outputUnit" }
+    },
+    "flag": {
+      "properties": {
+        "valid": { "type": "boolean" }
+      },
+      "required": [ "valid" ]
+    },
+    "basic": { "$ref": "#/$defs/outputUnit" },
+    "detailed": { "$ref": "#/$defs/outputUnit" },
+    "verbose": { "$ref": "#/$defs/outputUnit" }
+  }
+}
+
+;

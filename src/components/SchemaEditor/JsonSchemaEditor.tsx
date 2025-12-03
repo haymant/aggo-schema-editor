@@ -1,7 +1,9 @@
-import { Maximize2 } from "lucide-react";
+import { Maximize2, Loader2 } from "lucide-react";
 import {
   type FC,
   type MouseEvent as ReactMouseEvent,
+  useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -12,16 +14,20 @@ import {
   TabsTrigger,
 } from "../../components/ui/tabs.tsx";
 import { useTranslation } from "../../hooks/use-translation.ts";
+import { renameSchemaDefinition } from "../../lib/schemaEditor.ts";
 import { cn } from "../../lib/utils.ts";
 import type { JSONSchema } from "../../types/jsonSchema.ts";
+import { dereferenceSchema } from "../../utils/schemaResolver.ts";
+import { SchemaEditorContext, type ExternalSchema } from "./SchemaEditorContext.tsx";
 import JsonSchemaVisualizer from "./JsonSchemaVisualizer.tsx";
 import SchemaVisualEditor from "./SchemaVisualEditor.tsx";
+import { SchemaSourceLoader } from "./SchemaSourceLoader.tsx";
 
 /** @public */
 export interface JsonSchemaEditorProps {
   schema?: JSONSchema;
-  readOnly: boolean;
-  setSchema?: (schema: JSONSchema) => void;
+  readOnly?: boolean;
+  setSchema: (schema: JSONSchema) => void;
   className?: string;
 }
 
@@ -32,18 +38,181 @@ const JsonSchemaEditor: FC<JsonSchemaEditorProps> = ({
   setSchema,
   className,
 }) => {
+  const [internalSchema, setInternalSchema] = useState<JSONSchema>(schema);
+
+  useEffect(() => {
+    setInternalSchema(schema);
+  }, [schema]);
+
   // Handle schema changes and propagate to parent if needed
-  const handleSchemaChange = (newSchema: JSONSchema) => {
-    setSchema(newSchema);
+  const handleSchemaChange = useCallback(
+    (newSchema: JSONSchema) => {
+      setInternalSchema(newSchema);
+      setSchema(newSchema);
+    },
+    [setSchema],
+  );
+
+  const [externalSchemas, setExternalSchemas] = useState<ExternalSchema[]>([]);
+
+  const addExternalSchema = (id: string, schema: JSONSchema) => {
+    setExternalSchemas(prev => {
+      if (prev.some(s => s.id === id)) return prev;
+      return [...prev, { id, schema }];
+    });
+  };
+
+  const removeExternalSchema = (id: string) => {
+    setExternalSchemas(prev => prev.filter(s => s.id !== id));
+  };
+
+  const [baseFilePath, setBaseFilePath] = useState<string>("");
+  const [loadMessage, setLoadMessage] = useState<string | null>(null);
+
+  const handleLoadUrl = async (url: string) => {
+    setBaseFilePath(url);
+    // If it looks like a URL, try to fetch it
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+        try {
+            const response = await fetch(url);
+                if (response.ok) {
+                    const json = await response.json();
+                    handleSchemaChange(json);
+                    try {
+                      const resolved = await dereferenceSchema(json, url);
+                      // simple containsRef check
+                      const containsRef = (obj: any): boolean => {
+                        if (obj && typeof obj === "object") {
+                          if ("$ref" in obj) return true;
+                          for (const k of Object.keys(obj)) {
+                            const v = obj[k];
+                            if (containsRef(v)) return true;
+                          }
+                        }
+                        return false;
+                      };
+                      if (containsRef(resolved)) {
+                        setLoadMessage("Loaded schema, but some references couldn't be dereferenced in the browser (maybe blocked by CORS or local file references).");
+                      } else {
+                        setLoadMessage("Schema loaded and resolved.");
+                      }
+                    } catch (e) {
+                      setLoadMessage("Loaded schema, but failed to resolve external references.");
+                    }
+                }
+        } catch (e) {
+            console.error("Failed to fetch schema", e);
+        }
+    }
+  };
+
+  const definitions =
+    (internalSchema as any)?.$defs ||
+    (internalSchema as any)?.definitions ||
+    {};
+
+  const updateDefinition = (name: string, newDef: JSONSchema) => {
+    const newSchema = (typeof internalSchema === "object"
+      ? { ...internalSchema }
+      : internalSchema
+        ? {}
+        : { not: {} }) as any;
+    const defsKey = newSchema.$defs ? "$defs" : "definitions";
+    
+    // Ensure definitions object exists
+    if (!newSchema[defsKey]) {
+        // Prefer $defs if creating new
+        if (!newSchema.definitions) {
+            newSchema.$defs = {};
+            // Update key if we just created $defs
+            if (defsKey === "definitions") {
+                 // This branch shouldn't be reached if logic is correct, but for safety
+            }
+        }
+    }
+    
+    // Re-evaluate key in case we created it
+    const targetKey = newSchema.$defs ? "$defs" : "definitions";
+    if (!newSchema[targetKey]) newSchema[targetKey] = {};
+
+    newSchema[targetKey] = {
+      ...newSchema[targetKey],
+      [name]: newDef
+    };
+    handleSchemaChange(newSchema as JSONSchema);
+  };
+
+  const removeDefinition = (name: string) => {
+    const newSchema = (typeof internalSchema === "object"
+      ? { ...internalSchema }
+      : internalSchema
+        ? {}
+        : { not: {} }) as any;
+
+    const targetKey = newSchema.$defs ? "$defs" : "definitions";
+    if (!newSchema[targetKey]) return;
+
+    const { [name]: _removed, ...remaining } = newSchema[targetKey];
+    newSchema[targetKey] = remaining;
+    handleSchemaChange(newSchema as JSONSchema);
+  };
+
+  const renameDefinition = (oldName: string, newName: string) => {
+    const updatedSchema = renameSchemaDefinition(
+      internalSchema,
+      oldName,
+      newName,
+    );
+    if (updatedSchema !== internalSchema) {
+      handleSchemaChange(updatedSchema);
+    }
   };
 
   const t = useTranslation();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [leftPanelWidth, setLeftPanelWidth] = useState(50); // percentage
+  const [resolvedSchema, setResolvedSchema] = useState<JSONSchema | null>(null);
+  const [isResolving, setIsResolving] = useState(false);
   const resizeRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
+
+  // Dereference schema when it changes
+  useEffect(() => {
+    let isMounted = true;
+
+    const resolve = async () => {
+      if (!internalSchema) {
+        if (isMounted) setResolvedSchema(null);
+        return;
+      }
+
+      setIsResolving(true);
+      try {
+        const resolved = await dereferenceSchema(internalSchema, baseFilePath);
+        if (isMounted) {
+          setResolvedSchema(resolved);
+        }
+      } catch (error) {
+        console.error("Error resolving schema:", error);
+        // Fallback to original schema if resolution fails
+        if (isMounted) {
+          setResolvedSchema(internalSchema);
+        }
+      } finally {
+        if (isMounted) {
+          setIsResolving(false);
+        }
+      }
+    };
+
+    resolve();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [internalSchema, baseFilePath]);
 
   const toggleFullscreen = () => {
     setIsFullscreen(!isFullscreen);
@@ -79,17 +248,47 @@ const JsonSchemaEditor: FC<JsonSchemaEditorProps> = ({
     document.removeEventListener("mouseup", handleMouseUp);
   };
 
+  if (isResolving && !resolvedSchema) {
+    return (
+      <div className={cn("flex items-center justify-center h-[500px] w-full border rounded-md bg-secondary/10", className)}>
+        <div className="flex flex-col items-center gap-2 text-muted-foreground">
+          <Loader2 className="h-8 w-8 animate-spin" />
+          <p>Resolving schema references...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Use resolved schema for visual editor, but keep original for JSON view/editing if desired
+  // For now, we pass resolved schema to visual editor so it can render fields correctly.
+  // Note: Editing the resolved schema might be tricky if we want to save back to $ref structure.
+  // For this implementation, we assume visual editing operates on the resolved structure.
+  const schemaToRender = resolvedSchema || internalSchema;
+
   return (
-    <div
-      className={cn(
-        "json-editor-container w-full",
-        fullscreenClass,
-        className,
-        "jsonjoy",
-      )}
+    <SchemaEditorContext.Provider
+      value={{
+        definitions,
+        updateDefinition,
+        removeDefinition,
+        renameDefinition,
+        rootSchema: internalSchema,
+        externalSchemas,
+        addExternalSchema,
+        removeExternalSchema,
+      }}
     >
-      {/* For mobile screens - show as tabs */}
-      <div className="block lg:hidden w-full">
+      <div
+        className={cn(
+          "json-editor-container w-full",
+          fullscreenClass,
+          className,
+          "jsonjoy",
+        )}
+      >
+        <SchemaSourceLoader onLoad={handleLoadUrl} currentBaseUrl={baseFilePath} statusMessage={loadMessage} />
+        {/* For mobile screens - show as tabs */}
+        <div className="block lg:hidden w-full">
         <Tabs defaultValue="visual" className="w-full">
           <div className="flex items-center justify-between px-4 py-3 border-b w-full">
             <h3 className="font-medium">{t.schemaEditorTitle}</h3>
@@ -122,7 +321,7 @@ const JsonSchemaEditor: FC<JsonSchemaEditorProps> = ({
           >
             <SchemaVisualEditor
               readOnly={readOnly}
-              schema={schema}
+              schema={schemaToRender}
               onChange={handleSchemaChange}
             />
           </TabsContent>
@@ -135,7 +334,7 @@ const JsonSchemaEditor: FC<JsonSchemaEditorProps> = ({
             )}
           >
             <JsonSchemaVisualizer
-              schema={schema}
+              schema={internalSchema}
               onChange={handleSchemaChange}
             />
           </TabsContent>
@@ -168,7 +367,7 @@ const JsonSchemaEditor: FC<JsonSchemaEditorProps> = ({
           >
             <SchemaVisualEditor
               readOnly={readOnly}
-              schema={schema}
+              schema={schemaToRender}
               onChange={handleSchemaChange}
             />
           </div>
@@ -183,13 +382,14 @@ const JsonSchemaEditor: FC<JsonSchemaEditorProps> = ({
             style={{ width: `${100 - leftPanelWidth}%` }}
           >
             <JsonSchemaVisualizer
-              schema={schema}
+              schema={internalSchema}
               onChange={handleSchemaChange}
             />
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </SchemaEditorContext.Provider>
   );
 };
 

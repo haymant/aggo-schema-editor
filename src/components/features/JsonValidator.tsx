@@ -1,6 +1,4 @@
-import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
-import { AlertCircle, Check, Loader2 } from "lucide-react";
-import type * as Monaco from "monaco-editor";
+import { AlertCircle, Check } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
@@ -9,7 +7,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog.tsx";
-import { useMonacoTheme } from "../../hooks/use-monaco-theme.ts";
 import {
   formatTranslation,
   useTranslation,
@@ -37,16 +34,19 @@ export function JsonValidator({
   const [jsonInput, setJsonInput] = useState("");
   const [validationResult, setValidationResult] =
     useState<ValidationResult | null>(null);
-  const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const [resolvedSchema, setResolvedSchema] = useState<JSONSchema | null>(null);
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
-  const monacoRef = useRef<typeof Monaco | null>(null);
-  const schemaMonacoRef = useRef<typeof Monaco | null>(null);
-  const {
-    currentTheme,
-    defineMonacoThemes,
-    configureJsonDefaults,
-    defaultEditorOptions,
-  } = useMonacoTheme();
+  // No monaco support: remove monaco-specific refs and options
+
+  // Dereference schema when it changes
+  useEffect(() => {
+    // For validation in the browser, avoid attempting to dereference the schema using the ref-parser
+    // which may trigger Node-only code paths in some cases. Using the original schema is acceptable
+    // for Ajv validation; external refs can still be resolved by the main editor if loaded.
+    setResolvedSchema(schema);
+    return;
+  }, [schema]);
 
   const validateJsonAgainstSchema = useCallback(() => {
     if (!jsonInput.trim()) {
@@ -54,9 +54,11 @@ export function JsonValidator({
       return;
     }
 
-    const result = validateJson(jsonInput, schema);
+    // Use resolved schema for validation if available, otherwise fallback to original
+    const schemaToUse = resolvedSchema || schema;
+    const result = validateJson(jsonInput, schemaToUse);
     setValidationResult(result);
-  }, [jsonInput, schema]);
+  }, [jsonInput, schema, resolvedSchema]);
 
   useEffect(() => {
     if (debounceTimerRef.current) {
@@ -74,45 +76,29 @@ export function JsonValidator({
     };
   }, [validateJsonAgainstSchema]);
 
-  const handleJsonEditorBeforeMount: BeforeMount = (monaco) => {
-    monacoRef.current = monaco;
-    defineMonacoThemes(monaco);
-    configureJsonDefaults(monaco, schema);
-  };
-
-  const handleSchemaEditorBeforeMount: BeforeMount = (monaco) => {
-    schemaMonacoRef.current = monaco;
-    defineMonacoThemes(monaco);
-  };
-
-  const handleEditorDidMount: OnMount = (editor) => {
-    editorRef.current = editor;
-    editor.focus();
-  };
-
-  const handleEditorChange = (value: string | undefined) => {
+  const handleEditorChange = (value: string) => {
     setJsonInput(value || "");
   };
 
   const goToError = (line: number, column: number) => {
     if (editorRef.current) {
-      editorRef.current.revealLineInCenter(line);
-      editorRef.current.setPosition({ lineNumber: line, column: column });
+      const lines = (editorRef.current.value || "").split("\n");
+      const targetLineIndex = Math.max(0, Math.min(line - 1, lines.length - 1));
+      // compute the index position
+      let index = 0;
+      for (let i = 0; i < targetLineIndex; i++) {
+        index += lines[i].length + 1; // +1 for newline
+      }
+      index += Math.max(0, column - 1);
       editorRef.current.focus();
+      editorRef.current.selectionStart = index;
+      editorRef.current.selectionEnd = index + 1;
+      editorRef.current.scrollTop = Math.max(0, targetLineIndex * 20);
     }
   };
 
   // Create a modified version of defaultEditorOptions for the editor
-  const editorOptions = {
-    ...defaultEditorOptions,
-    readOnly: false,
-  };
-
-  // Create read-only options for the schema viewer
-  const schemaViewerOptions = {
-    ...defaultEditorOptions,
-    readOnly: true,
-  };
+  // textareas no longer need editor options
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -125,20 +111,12 @@ export function JsonValidator({
           <div className="flex-1 flex flex-col h-full">
             <div className="text-sm font-medium mb-2">{t.validatorContent}</div>
             <div className="border rounded-md flex-1 h-full">
-              <Editor
-                height="600px"
-                defaultLanguage="json"
+              <textarea
+                ref={editorRef}
                 value={jsonInput}
-                onChange={handleEditorChange}
-                beforeMount={handleJsonEditorBeforeMount}
-                onMount={handleEditorDidMount}
-                loading={
-                  <div className="flex items-center justify-center h-full w-full bg-secondary/30">
-                    <Loader2 className="h-6 w-6 animate-spin" />
-                  </div>
-                }
-                options={editorOptions}
-                theme={currentTheme}
+                onChange={(e) => handleEditorChange(e.target.value)}
+                placeholder="Paste or edit JSON to validate"
+                className="w-full h-full p-3 bg-background text-sm font-mono whitespace-pre overflow-auto"
               />
             </div>
           </div>
@@ -148,19 +126,7 @@ export function JsonValidator({
               {t.validatorCurrentSchema}
             </div>
             <div className="border rounded-md flex-1 h-full">
-              <Editor
-                height="600px"
-                defaultLanguage="json"
-                value={JSON.stringify(schema, null, 2)}
-                beforeMount={handleSchemaEditorBeforeMount}
-                loading={
-                  <div className="flex items-center justify-center h-full w-full bg-secondary/30">
-                    <Loader2 className="h-6 w-6 animate-spin" />
-                  </div>
-                }
-                options={schemaViewerOptions}
-                theme={currentTheme}
-              />
+              <pre className="h-full p-3 whitespace-pre overflow-auto text-sm"><code>{JSON.stringify(schema, null, 2)}</code></pre>
             </div>
           </div>
         </div>

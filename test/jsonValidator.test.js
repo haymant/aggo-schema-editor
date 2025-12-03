@@ -1,11 +1,48 @@
 import assert from "node:assert";
 import { describe, test } from "node:test";
-import { exampleSchema } from "../demo/utils/schemaExample.ts";
 import {
   extractErrorPosition,
   findLineNumberForPath,
   validateJson,
 } from "../src/utils/jsonValidator.ts";
+
+const personSchema = {
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["person"],
+  "properties": {
+    "person": {
+      "type": "object",
+      "required": ["firstName", "lastName"],
+      "properties": {
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "age": { "type": "integer", "minimum": 0 },
+        "isEmployed": { "type": "boolean" }
+      }
+    },
+    "address": {
+      "type": "object",
+      "required": ["street", "city", "zipCode"],
+      "properties": {
+        "street": { "type": "string" },
+        "city": { "type": "string" },
+        "zipCode": { "type": "string" }
+      }
+    },
+    "hobbies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "yearsExperience"],
+        "properties": {
+          "name": { "type": "string" },
+          "yearsExperience": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+};
 
 describe("JSON Validator", () => {
   test("should find correct line numbers for JSON paths witch decoy inputs", () => {
@@ -139,7 +176,7 @@ describe("JSON Validator", () => {
   }
 }`;
 
-    const result = validateJson(invalidJson, exampleSchema);
+    const result = validateJson(invalidJson, personSchema);
     assert.strictEqual(result.valid, false);
     assert.strictEqual(result.errors[0].path, "/");
     assert.ok(result.errors[0].message.includes("required"));
@@ -172,7 +209,7 @@ describe("Schema Example Validation", () => {
   ]
 }`;
 
-    const result = validateJson(validJson, exampleSchema);
+    const result = validateJson(validJson, personSchema);
     assert.strictEqual(result.valid, true);
     assert.deepStrictEqual(result.errors, []);
   });
@@ -185,7 +222,7 @@ describe("Schema Example Validation", () => {
   }
 }`;
 
-    const result = validateJson(minimalJson, exampleSchema);
+    const result = validateJson(minimalJson, personSchema);
     assert.strictEqual(result.valid, true);
     assert.deepStrictEqual(result.errors, []);
   });
@@ -197,7 +234,7 @@ describe("Schema Example Validation", () => {
   }
 }`;
 
-    const result = validateJson(invalidJson, exampleSchema);
+    const result = validateJson(invalidJson, personSchema);
     assert.strictEqual(result.valid, false);
     assert.strictEqual(result.errors[0].path, "/person");
     assert.ok(result.errors[0].message.includes("lastName"));
@@ -212,10 +249,10 @@ describe("Schema Example Validation", () => {
   }
 }`;
 
-    const result = validateJson(invalidJson, exampleSchema);
+    const result = validateJson(invalidJson, personSchema);
     assert.strictEqual(result.valid, false);
     assert.strictEqual(result.errors[0].path, "/person/age");
-    assert.ok(result.errors[0].message.includes("number"));
+    assert.ok(result.errors[0].message.includes("integer"));
   });
 
   test("should validate hobbies array structure", () => {
@@ -232,10 +269,10 @@ describe("Schema Example Validation", () => {
   ]
 }`;
 
-    const result = validateJson(invalidJson, exampleSchema);
+    const result = validateJson(invalidJson, personSchema);
     assert.strictEqual(result.valid, false);
     assert.strictEqual(result.errors[0].path, "/hobbies/0/yearsExperience");
-    assert.ok(result.errors[0].message.includes("number"));
+    assert.ok(result.errors[0].message.includes("integer"));
   });
 
   test("should validate nested object structures", () => {
@@ -247,7 +284,7 @@ describe("Schema Example Validation", () => {
   "address": "123 Main St"
 }`;
 
-    const result = validateJson(invalidJson, exampleSchema);
+    const result = validateJson(invalidJson, personSchema);
     assert.strictEqual(result.valid, false);
     assert.strictEqual(result.errors[0].path, "/address");
     assert.ok(result.errors[0].message.includes("object"));

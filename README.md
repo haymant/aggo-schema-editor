@@ -1,5 +1,7 @@
 # JSON Schema Builder
 
+Forked from ophir, to support most 2020-12 features.
+
 [![image](https://github.com/user-attachments/assets/6be1cecf-e0d9-4597-ab04-7124e37e332d)](https://json.ophir.dev)
 
 A modern, React-based visual JSON Schema editor for creating and manipulating JSON Schema definitions with an intuitive interface.
@@ -19,7 +21,7 @@ A modern, React-based visual JSON Schema editor for creating and manipulating JS
 ### Installing
 
 ```bash
-npm install jsonjoy-builder
+npm install aggo-schema-editor
 ```
 
 Also install react if you haven't done so yet.
@@ -27,8 +29,8 @@ Also install react if you haven't done so yet.
 Then use like this:
 
 ```jsx
-import "jsonjoy-builder/styles.css";
-import { type JSONSchema, SchemaVisualEditor } from "jsonjoy-builder";
+import "aggo-schema-editor/styles.css";
+import { type JSONSchema, SchemaVisualEditor } from "aggo-schema-editor";
 import { useState } from "react";
 
 export function App() {
@@ -81,8 +83,8 @@ you can set:
 By default, the editor uses English. To localize, you need to set a language via the `TranslationContext`:
 
 ```jsx
-import "jsonjoy-builder/styles.css";
-import { type JSONSchema, SchemaVisualEditor, TranslationContext, de } from "jsonjoy-builder";
+import "aggo-schema-editor/styles.css";
+import { type JSONSchema, SchemaVisualEditor, TranslationContext, de } from "aggo-schema-editor";
 import { useState } from "react";
 
 export function App() {
@@ -99,20 +101,20 @@ Currently we have localizations for English, German, French and Russian. You can
 If you do, consider opening a PR with the translations!
 
 ```ts
-import { type Translation } from "jsonjoy-builder";
+import { type Translation } from "aggo-schema-editor";
 
 const es: Translation = {
 	// add translations here (see type Translation for the available keys and default values)
 };
 ```
 
-See also the [English localizations file](https://github.com/lovasoa/jsonjoy-builder/blob/main/src/i18n/locales/en.ts) for the default localizations.
+See also the [English localizations file](https://github.com/haymant/aggo-schema-editor/blob/main/src/i18n/locales/en.ts) for the default localizations.
 
 ### Development
 
 ```bash
-git clone https://github.com/lovasoa/jsonjoy-builder.git
-cd jsonjoy-builder
+git clone https://github.com/haymant/aggo-schema-editor.git
+cd aggo-schema-editor
 npm install
 ```
 

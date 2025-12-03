@@ -1,3 +1,4 @@
+import React from "react";
 import { useTranslation } from "../../../hooks/use-translation.ts";
 import {
   getSchemaProperties,
@@ -5,10 +6,13 @@ import {
   updateObjectProperty,
   updatePropertyRequired,
 } from "../../../lib/schemaEditor.ts";
-import type { NewField, ObjectJSONSchema } from "../../../types/jsonSchema.ts";
+import type { NewField, ObjectJSONSchema, JSONSchema } from "../../../types/jsonSchema.ts";
 import { asObjectSchema, isBooleanSchema } from "../../../types/jsonSchema.ts";
 import AddFieldButton from "../AddFieldButton.tsx";
+import { Button } from "../../ui/button.tsx";
+import { Plus } from "lucide-react";
 import SchemaPropertyEditor from "../SchemaPropertyEditor.tsx";
+import SchemaField from "../SchemaField.tsx";
 import type { TypeEditorProps } from "../TypeEditor.tsx";
 
 const ObjectEditor: React.FC<TypeEditorProps> = ({
@@ -109,8 +113,76 @@ const ObjectEditor: React.FC<TypeEditorProps> = ({
     onChange(newSchema);
   };
 
+  // Handle conditional schemas (if/then/else)
+  const handleConditionalChange = (key: "if" | "then" | "else", newSchema: JSONSchema) => {
+    onChange({
+      ...normalizedSchema,
+      [key]: newSchema,
+    });
+  };
+
+  const handleDeleteConditional = (key: "if" | "then" | "else") => {
+    const newSchema = { ...normalizedSchema };
+    delete newSchema[key];
+    onChange(newSchema);
+  };
+
+  const hasConditional = normalizedSchema.if || normalizedSchema.then || normalizedSchema.else;
+
+  const handleAddConditional = () => {
+    const newSchema: ObjectJSONSchema = {
+      ...normalizedSchema,
+      if: { type: "object", properties: {} },
+      then: { type: "object", properties: {} },
+    };
+    onChange(newSchema);
+  };
+
   return (
     <div className="space-y-4">
+      {/* Conditional Logic Section */}
+      {hasConditional && (
+        <div className="border rounded-md p-3 bg-muted/10 space-y-3">
+          <h4 className="text-sm font-medium text-muted-foreground">Conditional Logic</h4>
+          {normalizedSchema.if && (
+            <div className="pl-2 border-l-2 border-blue-200">
+              <SchemaField
+                name="If"
+                schema={normalizedSchema.if}
+                readOnly={readOnly}
+                onDelete={() => handleDeleteConditional("if")}
+                onEdit={(field) => handleConditionalChange("if", field.validation || {})}
+                depth={depth + 1}
+              />
+            </div>
+          )}
+          {normalizedSchema.then && (
+            <div className="pl-2 border-l-2 border-green-200">
+              <SchemaField
+                name="Then"
+                schema={normalizedSchema.then}
+                readOnly={readOnly}
+                onDelete={() => handleDeleteConditional("then")}
+                onEdit={(field) => handleConditionalChange("then", field.validation || {})}
+                depth={depth + 1}
+              />
+            </div>
+          )}
+          {normalizedSchema.else && (
+            <div className="pl-2 border-l-2 border-orange-200">
+              <SchemaField
+                name="Else"
+                schema={normalizedSchema.else}
+                readOnly={readOnly}
+                onDelete={() => handleDeleteConditional("else")}
+                onEdit={(field) => handleConditionalChange("else", field.validation || {})}
+                depth={depth + 1}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {properties.length > 0 ? (
         <div className="space-y-2">
           {properties.map((property) => (
@@ -136,14 +208,27 @@ const ObjectEditor: React.FC<TypeEditorProps> = ({
           ))}
         </div>
       ) : (
-        <div className="text-sm text-muted-foreground italic p-2 text-center border rounded-md">
-          {t.objectPropertiesNone}
-        </div>
+        !hasConditional && (
+          <div className="text-sm text-muted-foreground italic p-2 text-center border rounded-md">
+            {t.objectPropertiesNone}
+          </div>
+        )
       )}
 
       {!readOnly && (
-        <div className="mt-4">
+        <div className="mt-4 flex items-center gap-3">
           <AddFieldButton onAddField={handleAddProperty} variant="secondary" />
+          {!hasConditional && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleAddConditional}
+              className="gap-2"
+            >
+              <Plus size={14} />
+              Add Conditional
+            </Button>
+          )}
         </div>
       )}
     </div>

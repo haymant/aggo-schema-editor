@@ -1,7 +1,5 @@
-import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
-import { Download, FileJson, Loader2 } from "lucide-react";
-import { type FC, useRef } from "react";
-import { useMonacoTheme } from "../../hooks/use-monaco-theme.ts";
+import { Download, FileJson } from "lucide-react";
+import { type FC } from "react";
 import { useTranslation } from "../../hooks/use-translation.ts";
 import { cn } from "../../lib/utils.ts";
 import type { JSONSchema } from "../../types/jsonSchema.ts";
@@ -19,38 +17,7 @@ const JsonSchemaVisualizer: FC<JsonSchemaVisualizerProps> = ({
   className,
   onChange,
 }) => {
-  const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
-  const {
-    currentTheme,
-    defineMonacoThemes,
-    configureJsonDefaults,
-    defaultEditorOptions,
-  } = useMonacoTheme();
-
   const t = useTranslation();
-
-  const handleBeforeMount: BeforeMount = (monaco) => {
-    defineMonacoThemes(monaco);
-    configureJsonDefaults(monaco);
-  };
-
-  const handleEditorDidMount: OnMount = (editor) => {
-    editorRef.current = editor;
-    editor.focus();
-  };
-
-  const handleEditorChange = (value: string | undefined) => {
-    if (!value) return;
-
-    try {
-      const parsedJson = JSON.parse(value);
-      if (onChange) {
-        onChange(parsedJson);
-      }
-    } catch (_error) {
-      // Monaco will show the error inline, no need for additional error handling
-    }
-  };
 
   const handleDownload = () => {
     const content = JSON.stringify(schema, null, 2);
@@ -88,22 +55,9 @@ const JsonSchemaVisualizer: FC<JsonSchemaVisualizerProps> = ({
         </button>
       </div>
       <div className="grow flex min-h-0">
-        <Editor
-          height="100%"
-          defaultLanguage="json"
-          value={JSON.stringify(schema, null, 2)}
-          onChange={handleEditorChange}
-          beforeMount={handleBeforeMount}
-          onMount={handleEditorDidMount}
-          className="monaco-editor-container w-full h-full"
-          loading={
-            <div className="flex items-center justify-center h-full w-full bg-secondary/30">
-              <Loader2 className="h-6 w-6 animate-spin" />
-            </div>
-          }
-          options={defaultEditorOptions}
-          theme={currentTheme}
-        />
+        <pre className="w-full h-full overflow-auto bg-secondary/5 p-4 rounded text-sm">
+          <code>{JSON.stringify(schema, null, 2)}</code>
+        </pre>
       </div>
     </div>
   );

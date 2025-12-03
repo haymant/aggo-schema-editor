@@ -1,4 +1,4 @@
-import { useId } from "react";
+import React, { useId } from "react";
 import { Label } from "../../../components/ui/label.tsx";
 import { Switch } from "../../../components/ui/switch.tsx";
 import { useTranslation } from "../../../hooks/use-translation.ts";

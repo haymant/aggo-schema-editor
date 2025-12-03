@@ -5,6 +5,53 @@ import type {
 } from "../types/jsonSchema.ts";
 import { isBooleanSchema, isObjectSchema } from "../types/jsonSchema.ts";
 
+type DefinitionsInfo = {
+  defs: Record<string, JSONSchema>;
+  key: "$defs" | "definitions";
+};
+
+const getDefinitionsInfo = (schema: JSONSchema): DefinitionsInfo | null => {
+  if (!schema || typeof schema !== "object") return null;
+  const draft = schema as Record<string, any>;
+
+  if (draft.$defs && typeof draft.$defs === "object") {
+    return { defs: draft.$defs as Record<string, JSONSchema>, key: "$defs" };
+  }
+
+  if (draft.definitions && typeof draft.definitions === "object") {
+    return {
+      defs: draft.definitions as Record<string, JSONSchema>,
+      key: "definitions",
+    };
+  }
+
+  return null;
+};
+
+const replaceDefinitionRefs = (
+  node: any,
+  oldRef: string,
+  newRef: string,
+): any => {
+  if (typeof node === "string") {
+    return node === oldRef ? newRef : node;
+  }
+
+  if (Array.isArray(node)) {
+    return node.map((item) => replaceDefinitionRefs(item, oldRef, newRef));
+  }
+
+  if (node && typeof node === "object") {
+    const next: Record<string, any> = node;
+    for (const key of Object.keys(next)) {
+      next[key] = replaceDefinitionRefs(next[key], oldRef, newRef);
+    }
+    return next;
+  }
+
+  return node;
+};
+
 export type Property = {
   name: string;
   schema: JSONSchema;
@@ -172,4 +219,36 @@ export function hasChildren(schema: JSONSchema): boolean {
   }
 
   return false;
+}
+
+export function renameSchemaDefinition(
+  schema: JSONSchema,
+  oldName: string,
+  newName: string,
+): JSONSchema {
+  if (!schema || typeof schema !== "object") return schema;
+  const trimmedOld = oldName.trim();
+  const trimmedNew = newName.trim();
+  if (!trimmedOld || !trimmedNew || trimmedOld === trimmedNew) {
+    return schema;
+  }
+
+  const info = getDefinitionsInfo(schema);
+  if (!info) return schema;
+  if (!info.defs[trimmedOld] || info.defs[trimmedNew]) {
+    return schema;
+  }
+
+  const cloned = copySchema(schema);
+  const clonedInfo = getDefinitionsInfo(cloned);
+  if (!clonedInfo) return schema;
+
+  clonedInfo.defs[trimmedNew] = clonedInfo.defs[trimmedOld];
+  delete clonedInfo.defs[trimmedOld];
+
+  const oldRef = `#/${clonedInfo.key}/${trimmedOld}`;
+  const newRef = `#/${clonedInfo.key}/${trimmedNew}`;
+
+  replaceDefinitionRefs(cloned, oldRef, newRef);
+  return cloned;
 }

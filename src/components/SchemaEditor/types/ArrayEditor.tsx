@@ -1,9 +1,9 @@
-import { useId, useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import { Input } from "../../../components/ui/input.tsx";
 import { Label } from "../../../components/ui/label.tsx";
 import { Switch } from "../../../components/ui/switch.tsx";
 import { useTranslation } from "../../../hooks/use-translation.ts";
-import { getArrayItemsSchema } from "../../../lib/schemaEditor.ts";
+import { getEditorSchemaType } from "../../../lib/utils.ts";
 import { cn } from "../../../lib/utils.ts";
 import type {
   ObjectJSONSchema,
@@ -13,9 +13,11 @@ import {
   isBooleanSchema,
   withObjectSchema,
 } from "../../../types/jsonSchema.ts";
+import type { EditorSchemaType } from "../../../types/editor.ts";
 import TypeDropdown from "../TypeDropdown.tsx";
 import type { TypeEditorProps } from "../TypeEditor.tsx";
 import TypeEditor from "../TypeEditor.tsx";
+import { getArrayItemsSchema } from "../../../lib/schemaEditor.ts";
 
 const ArrayEditor: React.FC<TypeEditorProps> = ({
   schema,
@@ -45,8 +47,8 @@ const ArrayEditor: React.FC<TypeEditorProps> = ({
   // Get the type of the array items
   const itemType = withObjectSchema(
     itemsSchema,
-    (s) => (s.type || "string") as SchemaType,
-    "string" as SchemaType,
+    (s) => getEditorSchemaType(s),
+    "string" as EditorSchemaType,
   );
 
   // Handle validation settings change
@@ -212,9 +214,27 @@ const ArrayEditor: React.FC<TypeEditorProps> = ({
             readOnly={readOnly}
             value={itemType}
             onChange={(newType) => {
+              if (
+                newType === "allOf" ||
+                newType === "anyOf" ||
+                newType === "oneOf"
+              ) {
+                return;
+              }
+              
+              if (newType === "ref") {
+                handleItemSchemaChange({
+                  $ref: "", // Empty ref to trigger selector
+                });
+                return;
+              }
+
+              // If switching from ref to normal type, we need to clear $ref
+              const { $ref, ...rest } = withObjectSchema(itemsSchema, (s) => s, {});
+              
               handleItemSchemaChange({
-                ...withObjectSchema(itemsSchema, (s) => s, {}),
-                type: newType,
+                ...rest,
+                type: newType as SchemaType,
               });
             }}
           />

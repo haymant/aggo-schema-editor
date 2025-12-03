@@ -1,8 +1,9 @@
-import { lazy, Suspense } from "react";
+import React, { lazy, Suspense } from "react";
+import { getEditorSchemaType } from "../../lib/utils.ts";
+import type { EditorSchemaType } from "../../types/editor.ts";
 import type {
   JSONSchema,
   ObjectJSONSchema,
-  SchemaType,
 } from "../../types/jsonSchema.ts";
 import { withObjectSchema } from "../../types/jsonSchema.ts";
 import type { ValidationTreeNode } from "../../types/validation.ts";
@@ -13,6 +14,9 @@ const NumberEditor = lazy(() => import("./types/NumberEditor.tsx"));
 const BooleanEditor = lazy(() => import("./types/BooleanEditor.tsx"));
 const ObjectEditor = lazy(() => import("./types/ObjectEditor.tsx"));
 const ArrayEditor = lazy(() => import("./types/ArrayEditor.tsx"));
+const CompositionEditor = lazy(() => import("./types/CompositionEditor.tsx"));
+const RefEditor = lazy(() => import("./types/RefEditor.tsx"));
+const ConditionalEditor = lazy(() => import("./types/ConditionalEditor.tsx"));
 
 export interface TypeEditorProps {
   schema: JSONSchema;
@@ -29,11 +33,38 @@ const TypeEditor: React.FC<TypeEditorProps> = ({
   depth = 0,
   readOnly = false,
 }) => {
+  const refName = withObjectSchema(schema, (s) => s.$ref?.split("/").pop(), undefined);
+
+  if (refName) {
+    return (
+      <Suspense fallback={<div>Loading editor...</div>}>
+        <RefEditor 
+          refName={refName} 
+          schema={schema}
+          onChange={onChange}
+          readOnly={readOnly} 
+        />
+      </Suspense>
+    );
+  }
+
   const type = withObjectSchema(
     schema,
-    (s) => (s.type || "object") as SchemaType,
-    "string" as SchemaType,
+    (s) => getEditorSchemaType(s),
+    "string" as EditorSchemaType,
   );
+
+  if (type === "ref") {
+    return (
+      <Suspense fallback={<div>Loading editor...</div>}>
+        <RefEditor 
+          schema={schema}
+          onChange={onChange}
+          readOnly={readOnly} 
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <Suspense fallback={<div>Loading editor...</div>}>
@@ -85,6 +116,24 @@ const TypeEditor: React.FC<TypeEditorProps> = ({
       )}
       {type === "array" && (
         <ArrayEditor
+          readOnly={readOnly}
+          schema={schema}
+          onChange={onChange}
+          depth={depth}
+          validationNode={validationNode}
+        />
+      )}
+      {(type === "oneOf" || type === "anyOf" || type === "allOf") && (
+        <CompositionEditor
+          readOnly={readOnly}
+          schema={schema}
+          onChange={onChange}
+          depth={depth}
+          validationNode={validationNode}
+        />
+      )}
+      {type === "conditional" && (
+        <ConditionalEditor
           readOnly={readOnly}
           schema={schema}
           onChange={onChange}

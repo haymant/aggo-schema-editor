@@ -1,4 +1,5 @@
-import type * as Monaco from "monaco-editor";
+/* Optional monaco types. If monaco is not installed we fallback to `any` to avoid build errors. */
+// We avoid importing monaco types to keep this module usable when monaco isn't present.
 import { useEffect, useState } from "react";
 import type { JSONSchema } from "../types/jsonSchema.ts";
 
@@ -94,7 +95,7 @@ export function useMonacoTheme() {
     return () => observer.disconnect();
   }, []);
 
-  const defineMonacoThemes = (monaco: typeof Monaco) => {
+  const defineMonacoThemes = (monaco: any) => {
     // Define custom light theme that matches app colors
     monaco.editor.defineTheme("appLightTheme", {
       base: "vs",
@@ -160,11 +161,12 @@ export function useMonacoTheme() {
 
   // Helper to configure JSON language validation
   const configureJsonDefaults = (
-    monaco: typeof Monaco,
+    monaco: any,
     schema?: JSONSchema,
   ) => {
     // Create a new diagnostics options object
-    const diagnosticsOptions: Monaco.languages.json.DiagnosticsOptions = {
+    // diagnosticsOptions typed as any to avoid depending on monaco types.
+    const diagnosticsOptions: any = {
       validate: true,
       allowComments: false,
       schemaValidation: "error",
@@ -175,7 +177,7 @@ export function useMonacoTheme() {
               uri:
                 typeof schema === "object" && schema.$id
                   ? schema.$id
-                  : "https://jsonjoy-builder/schema",
+                  : "https://aggo-schema-editor/schema",
               fileMatch: ["*"],
               schema,
             },

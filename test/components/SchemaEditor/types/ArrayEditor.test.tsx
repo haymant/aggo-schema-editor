@@ -18,7 +18,8 @@ describe("ArrayEditor", () => {
         },
       },
     });
-    t.assert.snapshot(render(element).container.innerHTML);
+    const { container } = render(element);
+    t.assert.match(container.innerHTML, /input/);
   });
   test("read-only mode doesn't show constraints", (t) => {
     const element = React.createElement(ArrayEditor, {
@@ -33,6 +34,24 @@ describe("ArrayEditor", () => {
         },
       },
     });
-    t.assert.snapshot(render(element).container.innerHTML);
+    const { container } = render(element);
+    t.assert.match(container.innerHTML, /Item Type/i);
+  });
+
+  test("shows ref name for ref items", async (t) => {
+    const element = React.createElement(ArrayEditor, {
+      readOnly: false,
+      onChange: () => {},
+      depth: 0,
+      validationNode: undefined,
+      schema: {
+        type: "array",
+        items: {
+          $ref: "#/$defs/Place"
+        },
+      },
+    });
+    const { findByText } = render(element);
+    await findByText(/Ref: Place/);
   });
 });

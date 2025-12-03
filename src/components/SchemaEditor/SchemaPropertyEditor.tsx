@@ -1,13 +1,15 @@
 import { ChevronDown, ChevronRight, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Input } from "../../components/ui/input.tsx";
 import { useTranslation } from "../../hooks/use-translation.ts";
 import { cn } from "../../lib/utils.ts";
+import { getEditorSchemaType } from "../../lib/utils.ts";
 import type {
   JSONSchema,
   ObjectJSONSchema,
   SchemaType,
 } from "../../types/jsonSchema.ts";
+import type { EditorSchemaType } from "../../types/editor.ts";
 import {
   asObjectSchema,
   getSchemaDescription,
@@ -49,10 +51,11 @@ export const SchemaPropertyEditor: React.FC<SchemaPropertyEditorProps> = ({
   const [isEditingDesc, setIsEditingDesc] = useState(false);
   const [tempName, setTempName] = useState(name);
   const [tempDesc, setTempDesc] = useState(getSchemaDescription(schema));
+  
   const type = withObjectSchema(
     schema,
-    (s) => (s.type || "object") as SchemaType,
-    "object" as SchemaType,
+    (s) => getEditorSchemaType(s),
+    "object" as EditorSchemaType,
   );
 
   // Update temp values when props change
@@ -175,10 +178,32 @@ export const SchemaPropertyEditor: React.FC<SchemaPropertyEditorProps> = ({
                 value={type}
                 readOnly={readOnly}
                 onChange={(newType) => {
-                  onSchemaChange({
-                    ...asObjectSchema(schema),
-                    type: newType,
-                  });
+                  const currentSchema = asObjectSchema(schema);
+                  const description = currentSchema.description;
+                  
+                  if (newType === "oneOf" || newType === "anyOf" || newType === "allOf") {
+                    // Switch to composition
+                    onSchemaChange({
+                      description,
+                      [newType]: [],
+                      // Remove other types/compositions
+                      type: undefined,
+                      oneOf: undefined,
+                      anyOf: undefined,
+                      allOf: undefined,
+                      [newType]: [], // Add back the selected one
+                    } as any);
+                  } else {
+                    // Switch to standard type
+                    onSchemaChange({
+                      description,
+                      type: newType as SchemaType,
+                      // Remove compositions
+                      oneOf: undefined,
+                      anyOf: undefined,
+                      allOf: undefined,
+                    });
+                  }
                 }}
               />
 
