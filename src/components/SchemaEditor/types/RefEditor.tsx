@@ -48,11 +48,7 @@ const RefEditor: React.FC<RefEditorProps> = ({ refName: propRefName, schema, onC
   // If we have a full ref, use it. If we only have a name (propRefName), assume local.
   const selectedValue = currentRef || (propRefName ? `#/${defsKey}/${propRefName}` : undefined);
 
-  const handleNavigate = () => {
-    if (navigation && refName) {
-      navigation.navigate(refName);
-    }
-  };
+  // navigate function is available on the context directly
 
   const handleRefChange = (newRef: string) => {
     if (onChange) {
@@ -169,12 +165,40 @@ const RefEditor: React.FC<RefEditorProps> = ({ refName: propRefName, schema, onC
           </Badge>
         )}
         
-        {!readOnly && navigation && definitionSchema && (
+        {!readOnly && navigation && (definitionSchema || currentRef) && (
           <Button 
             variant="ghost" 
             size="icon" 
             className="h-6 w-6"
-            onClick={handleNavigate}
+            onClick={(event) => {
+              event.stopPropagation();
+              // Determine what kind of ref this is
+              if (definitionSchema) {
+                // local definition
+                navigation.navigate(refName!);
+                return;
+              }
+              const ext = externalSchemas && externalSchemas.find(s => s.id === currentRef);
+              const isUri = currentRef && /^(https?:|file:)/i.test(currentRef);
+              const isRelative = currentRef && !isUri && currentRef.indexOf('/') !== -1;
+              if (ext && navigation.openExternalSchema) {
+                navigation.openExternalSchema(ext.id);
+                return;
+              }
+              if (isUri && navigation.openExternalUri) {
+                navigation.openExternalUri(currentRef!);
+                return;
+              }
+              if (isRelative && navigation.openLocalFile) {
+                navigation.openLocalFile(currentRef!);
+                return;
+              }
+              // Fallback: try to navigate to name if present
+              if (refName && navigation.navigate) {
+                navigation.navigate(refName);
+                return;
+              }
+            }}
             title={`Edit definition: ${refName}`}
           >
             <Edit2 size={12} />

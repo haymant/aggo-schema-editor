@@ -96,7 +96,7 @@ describe("Schema Inference", () => {
       datetime: "2024-03-20T12:00:00Z",
       email: "test@example.com",
       uuid: "123e4567-e89b-12d3-a456-426614174000",
-      uri: "https://example.com",
+      uri: "https://raw.githubusercontent.com/tracodict/jschema/refs/heads/main/ep299/A/AcctSumRpt.schema.json",
     };
 
     const schema = createSchemaFromJson(json);

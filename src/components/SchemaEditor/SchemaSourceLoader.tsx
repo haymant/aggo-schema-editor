@@ -25,7 +25,7 @@ export const SchemaSourceLoader = ({ onLoad, currentBaseUrl, statusMessage }: Sc
             <Input 
             type="text" 
             id="schema-url" 
-            placeholder="https://example.com/schema.json or /path/to/schema.json" 
+            placeholder="https://raw.githubusercontent.com/tracodict/jschema/refs/heads/main/ep299/A/AcctSumRpt.schema.json" 
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             className="h-8"

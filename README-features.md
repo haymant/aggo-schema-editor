@@ -26,7 +26,7 @@ The implementation is based on approaches used in libraries like:
 The validation feature uses [Ajv](https://ajv.js.org/) (Another JSON Schema Validator), which is one of the fastest and most complete JSON Schema validators. 
 
 Key features:
-- Complete support for JSON Schema draft-07
+- Complete support for JSON Schema draft-2020-12
 - Format validation with ajv-formats
 - Detailed error reporting
 - High performance validation
@@ -42,6 +42,13 @@ Both components leverage the Monaco Editor (the same editor used in Visual Studi
 - Line numbers and folding
 
 The JSON Validator component also displays the current schema alongside the input JSON document, making it easier to understand the validation requirements.
+
+### External $ref Editing & Host Integration
+
+- The editor now supports editing external $ref targets (URIs and relative paths).
+- In the browser demo, clicking the edit icon for an external URI will fetch and load that schema into the editor for inspection and editing.
+- When embedded (e.g., in a VS Code extension), consumers can provide the optional `onOpenInHost` callback to make the editor open local workspace files or remote resources using host capabilities (e.g., opening a file in the editor, read/write and sync behavior).
+- The new context functions allow the UI to request that an embedded host open external or local files: `openExternalSchema`, `openExternalUri`, and `openLocalFile`.
 
 ## Project Structure
 

@@ -184,10 +184,10 @@ export function useMonacoTheme() {
           ]
         : [
             {
-              uri: "http://json-schema.org/draft-07/schema",
+              uri: "https://json-schema.org/draft/2020-12/schema",
               fileMatch: ["*"],
               schema: {
-                $schema: "http://json-schema.org/draft-07/schema",
+                $schema: "https://json-schema.org/draft/2020-12/schema",
                 type: "object",
                 additionalProperties: true,
               },

@@ -11,7 +11,7 @@ import {
 import { Input } from "../ui/input.tsx";
 import { Label } from "../ui/label.tsx";
 import { ChevronRight, FileJson, Home, Pencil, Plus, Trash2 } from "lucide-react";
-import { type FC, useCallback, useEffect, useMemo, useState } from "react";
+import { type FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { renameSchemaDefinition } from "../../lib/schemaEditor.ts";
 import { cn } from "../../lib/utils.ts";
@@ -63,6 +63,9 @@ export interface SchemaVisualEditorProps {
   schema: JSONSchema;
   readOnly: boolean;
   onChange: (schema: JSONSchema) => void;
+  // Optional host integration hook: return content or void if host manages its own UI
+  onOpenInHost?: (path: string) => Promise<string | JSONSchema | void>;
+  onSaveInHost?: (path: string, content: string) => Promise<void>;
 }
 
 /** @public */
@@ -70,17 +73,58 @@ const SchemaVisualEditor: FC<SchemaVisualEditorProps> = ({
   schema,
   readOnly,
   onChange,
+  onOpenInHost,
+  onSaveInHost,
 }) => {
   const parentContext = useSchemaEditor();
   const hasExternalContext = Boolean(parentContext);
 
   const [localRootSchema, setLocalRootSchema] = useState<JSONSchema>(schema);
+  const [externalSchemas, setExternalSchemas] = useState<Array<{id:string; schema:JSONSchema}>>([]);
+  const [baseFilePath, setBaseFilePath] = useState<string | undefined>(undefined);
+  const hostOpenerRef = useRef<((path:string) => Promise<string|JSONSchema|void>)|null>(null);
+  const hostSaverRef = useRef<((path:string, content:string) => Promise<void>)|null>(null);
 
   useEffect(() => {
     if (!hasExternalContext) {
       setLocalRootSchema(schema);
     }
   }, [schema, hasExternalContext]);
+
+  // Setup a default VS Code webview bridge if onOpenInHost isn't provided
+  useEffect(() => {
+    if (onOpenInHost) return;
+    try {
+      const anyWindow = window as any;
+      const acquire = typeof anyWindow !== 'undefined' && typeof anyWindow.acquireVsCodeApi === 'function' ? anyWindow.acquireVsCodeApi() : null;
+      if (!acquire) return;
+      const vscodeApi = acquire;
+      const pending: Record<string, (content: string) => void> = {};
+      const onMessage = (event: MessageEvent) => {
+        const data = event.data;
+        if (data?.command === 'openFileResponse' && data.id && pending[data.id]) {
+          pending[data.id](data.content);
+          delete pending[data.id];
+        }
+      };
+      window.addEventListener('message', onMessage);
+      hostOpenerRef.current = (path: string) => {
+        const id = Math.random().toString(36).slice(2);
+        return new Promise((resolve) => {
+          pending[id] = (content: string) => resolve(content);
+          vscodeApi.postMessage({ command: 'openFile', path, id });
+        });
+      };
+      hostSaverRef.current = (path: string, content: string) => {
+        const id = Math.random().toString(36).slice(2);
+        vscodeApi.postMessage({ command: 'saveFile', path, id, content });
+        return Promise.resolve();
+      };
+      return () => window.removeEventListener('message', onMessage);
+    } catch (e) {
+      // ignore
+    }
+  }, [onOpenInHost]);
 
   const baseSchema = hasExternalContext ? schema : localRootSchema;
 
@@ -146,15 +190,146 @@ const SchemaVisualEditor: FC<SchemaVisualEditorProps> = ({
     if (hasExternalContext) {
       return null;
     }
+    const addExternal = (id: string, schema: JSONSchema) => {
+      setExternalSchemas((prev) => {
+        if (prev.some((s) => s.id === id)) return prev;
+        return [...prev, { id, schema }];
+      });
+    };
+    const removeExternal = (id: string) => {
+      setExternalSchemas((prev) => prev.filter((s) => s.id !== id));
+    };
+    const updateExternal = (id: string, schema: JSONSchema) => {
+      setExternalSchemas((prev) => prev.map((s) => (s.id === id ? { id, schema } : s)));
+      if (baseFilePath === id) handleRootSchemaChange(schema);
+    };
+
     return {
       definitions: extractDefinitions(localRootSchema),
       updateDefinition: updateDefinitionFallback,
       removeDefinition: removeDefinitionFallback,
       renameDefinition: renameDefinitionFallback,
       rootSchema: localRootSchema,
-      externalSchemas: [],
-      addExternalSchema: () => {},
-      removeExternalSchema: () => {},
+      baseFilePath,
+      externalSchemas,
+      addExternalSchema: addExternal,
+      removeExternalSchema: removeExternal,
+      updateExternalSchema: updateExternal,
+      saveExternalSchema: async (id: string, content: JSONSchema) => {
+        const contentStr = JSON.stringify(content, null, 2);
+        if (typeof onSaveInHost === 'function') {
+          await onSaveInHost(id, contentStr);
+          return;
+        }
+        if (hostSaverRef.current) {
+          await hostSaverRef.current(id, contentStr);
+          return;
+        }
+      },
+      openExternalSchema: async (id: string) => {
+        const existing = externalSchemas.find((s) => s.id === id);
+        if (existing) {
+          setBaseFilePath(id);
+          handleRootSchemaChange(existing.schema);
+          return;
+        }
+        // Try host opener first
+        if (onOpenInHost) {
+          const res = await onOpenInHost(id);
+          if (res) {
+            try {
+              const parsed = typeof res === "string" ? JSON.parse(res) : res;
+              addExternal(id, parsed as JSONSchema);
+              setBaseFilePath(id);
+              handleRootSchemaChange(parsed as JSONSchema);
+              return;
+            } catch (_e) {
+              // ignore parse
+            }
+          }
+        } else if (hostOpenerRef.current) {
+          const res = await hostOpenerRef.current(id);
+          if (res) {
+            try {
+              const parsed = typeof res === "string" ? JSON.parse(res) : res;
+              addExternal(id, parsed as JSONSchema);
+              setBaseFilePath(id);
+              handleRootSchemaChange(parsed as JSONSchema);
+              return;
+            } catch (_e) {
+              // ignore parse
+            }
+          }
+        }
+        // fallback fetch
+        try {
+          const response = await fetch(id);
+          if (response.ok) {
+            const json = await response.json();
+            addExternal(id, json);
+            setBaseFilePath(id);
+            handleRootSchemaChange(json);
+          }
+        } catch (_e) {
+          // ignore fetch errors
+        }
+      },
+      openLocalFile: async (path: string) => {
+        // if host provided, call it
+        if (onOpenInHost) {
+          const res = await onOpenInHost(path);
+          if (res) {
+            try {
+              const parsed = typeof res === "string" ? JSON.parse(res) : res;
+              addExternal(path, parsed as JSONSchema);
+              setBaseFilePath(path);
+              handleRootSchemaChange(parsed as JSONSchema);
+              return;
+            } catch (_e) {
+              // ignore parse
+            }
+          }
+          return; // assume host handled it
+        }
+        if (hostOpenerRef.current) {
+          const res = await hostOpenerRef.current(path);
+          if (res) {
+            try {
+              const parsed = typeof res === "string" ? JSON.parse(res) : res;
+              addExternal(path, parsed as JSONSchema);
+              setBaseFilePath(path);
+              handleRootSchemaChange(parsed as JSONSchema);
+              return;
+            } catch (_e) {
+              // ignore parse
+            }
+          }
+          return;
+        }
+        // fallback fetch using window base
+        try {
+          const maybeUrl = new URL(path, typeof window !== 'undefined' ? window.location.href : '');
+          const response = await fetch(maybeUrl.toString());
+          if (response.ok) {
+            const json = await response.json();
+            addExternal(path, json);
+            setBaseFilePath(path);
+            handleRootSchemaChange(json);
+          }
+        } catch (_e) {
+          try {
+            const response = await fetch(path);
+            if (response.ok) {
+              const json = await response.json();
+              addExternal(path, json);
+              setBaseFilePath(path);
+              handleRootSchemaChange(json);
+            }
+          } catch (_e) {
+            // ignore fetch failure
+          }
+        }
+      },
     };
   }, [
     hasExternalContext,
@@ -162,6 +337,7 @@ const SchemaVisualEditor: FC<SchemaVisualEditorProps> = ({
     renameDefinitionFallback,
     removeDefinitionFallback,
     updateDefinitionFallback,
+    externalSchemas,
   ]);
 
   const context = parentContext ?? fallbackContext;
@@ -172,8 +348,14 @@ const SchemaVisualEditor: FC<SchemaVisualEditorProps> = ({
   >([{ label: "Root" }]);
 
   useEffect(() => {
+    const external = context?.baseFilePath || baseFilePath;
+    if (external) {
+      const filename = (external as string).split('/').pop() as string;
+      setNavPath([{ label: "Root" }, { label: filename }]);
+      return;
+    }
     setNavPath([{ label: "Root" }]);
-  }, [schema]);
+  }, [schema, context?.baseFilePath, baseFilePath]);
 
   if (!context) {
     return null;
@@ -207,10 +389,19 @@ const SchemaVisualEditor: FC<SchemaVisualEditorProps> = ({
     (nextSchema: JSONSchema) => {
       if (!hasExternalContext) {
         setLocalRootSchema(nextSchema);
+        onChange(nextSchema);
+        return;
+      }
+      // When hosted inside a parent context (e.g., JsonSchemaEditor), prefer updating the external schema
+      // if a base file path is set. Otherwise, fall back to onChange which updates the main schema.
+      if (parentContext?.baseFilePath && parentContext.updateExternalSchema) {
+        parentContext.updateExternalSchema(parentContext.baseFilePath, nextSchema);
+        // Keep visual view updated (parent will decide how to persist)
+        return;
       }
       onChange(nextSchema);
     },
-    [hasExternalContext, onChange],
+    [hasExternalContext, onChange, parentContext],
   );
 
   const currentNav = navPath[navPath.length - 1];
@@ -278,7 +469,13 @@ const SchemaVisualEditor: FC<SchemaVisualEditorProps> = ({
   };
 
   const content = (
-    <SchemaNavigationContext.Provider value={{ navigate }}>
+    <SchemaNavigationContext.Provider
+      value={{
+        navigate,
+        openExternalSchema: context.openExternalSchema,
+        openExternalUri: context.openExternalSchema,
+        openLocalFile: context.openLocalFile,
+      }}>
       <div className="flex flex-col h-full jsonjoy">
         <div className="flex items-center justify-between px-4 py-2 border-b bg-secondary/10 text-sm shrink-0">
           <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
@@ -317,6 +514,20 @@ const SchemaVisualEditor: FC<SchemaVisualEditorProps> = ({
             >
               <Plus size={14} />
               Add Definition
+            </Button>
+          )}
+          {context?.baseFilePath && context?.saveExternalSchema && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 ml-2"
+              onClick={() => {
+                // Save current base schema
+                const id = context.baseFilePath!;
+                context.saveExternalSchema?.(id, baseSchema);
+              }}
+            >
+              Save
             </Button>
           )}
         </div>

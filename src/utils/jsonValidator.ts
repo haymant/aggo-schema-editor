@@ -8,6 +8,8 @@ const ajv = new Ajv({
   strict: false,
   validateSchema: false,
   validateFormats: false,
+  // Use Draft 2020-12 as default meta-schema
+  defaultMeta: "https://json-schema.org/draft/2020-12/schema",
 });
 addFormats(ajv);
 

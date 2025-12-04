@@ -136,6 +136,29 @@ npm run build
 
 The built files will be available in the `dist` directory.
 
+## Embedding in a Host (e.g. VS Code webview)
+
+You can embed the editor into a host environment like a VS Code Webview. If you want to use `SchemaVisualEditor` (not only `JsonSchemaEditor`) and enable the ability to open local files (or remote URIs) from the webview, pass the `onOpenInHost` prop to `SchemaVisualEditor`:
+
+```tsx
+<SchemaVisualEditor
+  schema={schema}
+  readOnly={false}
+  onChange={setSchema}
+  onOpenInHost={async (path) => {
+    // Example: use the VS Code postMessage bridge or your own host API
+    if (typeof (window as any).vscodeOpenFile === 'function') {
+      return await (window as any).vscodeOpenFile(path);
+    }
+    return undefined;
+  }}
+/>
+```
+
+The component also auto-detects the `acquireVsCodeApi()` bridge if you don't pass `onOpenInHost`. The editor will then post a `{ command: 'openFile', id, path }` message and expect a `{ command: 'openFileResponse', id, content }` reply.
+
+This allows using `SchemaVisualEditor` directly in the VS Code panel and supports opening or fetching external `$ref` targets without switching to the `JsonSchemaEditor` wrapper.
+
 ## Project Architecture
 
 ### Core Components
